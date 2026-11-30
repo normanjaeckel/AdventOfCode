@@ -5,8 +5,6 @@
 .devenv*
 devenv.local.nix
 
-# Roc nightly build
-roc-dir/
 
 # Inputs and build
 day??
