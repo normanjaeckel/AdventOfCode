@@ -36,6 +36,22 @@
         "type": "github"
       }
     },
+    "nixpkgs-darwin": {
+      "locked": {
+        "lastModified": 1792285535,
+        "narHash": "sha256-2ziqQLBRfA3qKlOwHv3WcYHymPA4+tm0IQQkLI6a3L4=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "21691b79c41ba30a80b110523c943d8d45a0912b",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "ref": "nixpkgs-26.05-darwin",
+        "repo": "nixpkgs",
+        "type": "github"
+      }
+    },
     "nixpkgs-src": {
       "flake": false,
       "locked": {
@@ -53,10 +69,32 @@
         "type": "github"
       }
     },
+    "roc": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ],
+        "nixpkgs-darwin": "nixpkgs-darwin"
+      },
+      "locked": {
+        "lastModified": 1795891214,
+        "narHash": "sha256-L0v4Owa75vLUZFSy0OOE4CpPLDHK1ymNS+cNfwlcvZs=",
+        "owner": "roc-lang",
+        "repo": "roc-overlay",
+        "rev": "d5f5ba21d3d7b754f41eacb0a533be3f026ab165",
+        "type": "github"
+      },
+      "original": {
+        "owner": "roc-lang",
+        "repo": "roc-overlay",
+        "type": "github"
+      }
+    },
     "root": {
       "inputs": {
         "devenv": "devenv",
-        "nixpkgs": "nixpkgs"
+        "nixpkgs": "nixpkgs",
+        "roc": "roc"
       }
     }
   },
