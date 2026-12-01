@@ -1,28 +1,20 @@
 app [main!] {}
 
-import "day01.input" as puzzle_input : List(U8)
+import "day01.input" as puzzle_input : Str
 
-solve_part_1 : List(U8) -> Try(Str, _)
+solve_part_1 : Str -> Str
 solve_part_1 = |input| {
-	parsed = parse(input)
-	solution = parsed.fold(
-		Dict.empty(),
-		|state, item| state.update(
-			item,
-			|v| Ok(
-				(v ?? 0.U64) + 1,
-			),
-		),
-	).to_list().sort_by_reversed(
-		|(_, v)| v,
-	).take_first(3).map(|(k, _)| k).fold(1, |state, item| state * item).to_str()
-	Ok(solution)
+	solve(input, List.take_first)
 }
 
-solve_part_2 : List(U8) -> Try(Str, _)
+solve_part_2 : Str -> Str
 solve_part_2 = |input| {
-	parsed = parse(input)
-	solution = parsed.fold(
+	solve(input, List.take_last)
+}
+
+solve : Str, (List((U64, U64)), U64 -> List((U64, U64))) -> Str
+solve = |input, take_fn| {
+	parse(input).fold(
 		Dict.empty(),
 		|state, item| state.update(
 			item,
@@ -32,45 +24,20 @@ solve_part_2 = |input| {
 		),
 	).to_list().sort_by_reversed(
 		|(_, v)| v,
-	).take_last(3).map(|(k, _)| k).fold(1, |state, item| state * item).to_str()
-	Ok(solution)
+	)
+		|> take_fn(3)
+		|> List.fold(1, |state, (item, _)| state * item)
+		|> U64.to_str
 }
 
-parse : List(U8) -> List(U64)
+parse : Str -> List(U64)
 parse = |input| {
-	input.fold(
-		{ lines: [], line: [] },
-		|state, item| {
-			if item == '\n' {
-				{
-					lines: state.lines.append(state.line),
-					line: [],
-				}
-			} else {
-				{
-					lines: state.lines,
-					line: state.line.append(item),
-				}
-			}
-		},
-	).lines
-		|> List.map_try(
-			|bytes| {
-				s = Str.from_utf8(bytes)?
-				U64.from_str(s)
-			},
-		) ?? []
+	input.trim().split_on("\n").map_try(U64.from_str) ?? []
 }
 
 main! = |_args| {
-	solution_1 = solve_part_1(puzzle_input).map_err(
-		|err| "Error: ${Str.inspect(err)}",
-	).collapse()
-	solution_2 = solve_part_2(puzzle_input).map_err(
-		|err| "Error: ${Str.inspect(err)}",
-	).collapse()
-	echo!("${solution_1}\n")
-	echo!("${solution_2}\n")
+	echo!("${solve_part_1(puzzle_input)}\n")
+	echo!("${solve_part_2(puzzle_input)}\n")
 	Ok({})
 }
 
@@ -97,10 +64,9 @@ expect {
 		\\43
 		\\43
 		\\76
-		\\
 	expected = "186276"
-	got = solve_part_1(example_input.to_utf8())
-	got == Ok(expected)
+	got = solve_part_1(example_input)
+	got == expected
 }
 
 expect {
@@ -126,8 +92,7 @@ expect {
 		\\43
 		\\43
 		\\76
-		\\
 	expected = "193050"
-	got = solve_part_2(example_input.to_utf8())
-	got == Ok(expected)
+	got = solve_part_2(example_input)
+	got == expected
 }
