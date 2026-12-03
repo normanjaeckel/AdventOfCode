@@ -1,7 +1,5 @@
 {
   pkgs,
-  lib,
-  config,
   inputs,
   ...
 }:
@@ -13,8 +11,5 @@
     pkgs.git
     inputs.roc.packages.${pkgs.stdenv.system}.default
   ];
-
-  # https://devenv.sh/languages/
-  # languages.rust.enable = true;
 
 }
