@@ -1,6 +1,6 @@
 # Advent Of Code 2026
 
-![Number of stars](https://img.shields.io/badge/Advent_Of_Code_2026-06_*-success)
+![Number of stars](https://img.shields.io/badge/Advent_Of_Code_2026-08_*-success)
 
 ## Summary
 
