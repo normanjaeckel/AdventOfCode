@@ -103,17 +103,17 @@ expect update(123, Bksp) == 12
 expect update(12, Bksp) == 1
 expect update(1, Bksp) == 0
 expect update(8000, Append(1)) == 8000
+expect update(64, Oct) == 100
 
 to_oct : U64 -> U64
 to_oct = |n| {
-	to_oct_helper(n, 0)
+	to_oct_helper(n, 0, 1)
 }
 
-to_oct_helper : U64, U64 -> U64
-to_oct_helper = |a, b| {
+to_oct_helper : U64, U64, U64 -> U64
+to_oct_helper = |a, b, mult| {
 	if (a == 0) return b
-	l = if (b == 0) 0 else b.to_str().to_utf8().len()
-	to_oct_helper(a // 8, (a % 8) * U64.pow(10, l) + b)
+	to_oct_helper(a // 8, (a % 8) * mult + b, 10 * mult)
 }
 
 main! = |args| {
@@ -138,6 +138,5 @@ expect {
 	example_input = "[9] [*9] [/2] [1->9] [oct] [bksp]"
 	expected = "35332647"
 	got = solve_part_2(example_input)
-	dbg got
 	got == expected
 }
