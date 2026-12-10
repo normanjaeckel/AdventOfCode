@@ -3,217 +3,121 @@ import "day07.input" as puzzle_input : Str
 solve_part_1 : Str -> Str
 solve_part_1 = |input| {
 	instructions = parse(input)
-	(x, y) = find_location(instructions, "SHOVEL", []) ?? crash "No shovel found"
-	"${x.to_str()},${y.to_str()}"
+	target = "SHOVEL"
+	x = find(instructions.0, target)
+	y = find(instructions.1, target)
+	"${x.to_str().drop_suffix(".0")},${y.to_str().drop_suffix(".0")}"
 }
-
-find_location : Dict(Location, List(Instruction)), Location, List(Location) -> Try((I64, I64), [NotFound])
-find_location = |instructions, target, visited| {
-	if (visited.contains(target)) return Err(NotFound)
-
-	value = (instructions.get(target) ?? return Err(NotFound)).sort_by(
-		|v| {
-			match v {
-				At(_, _) => 0
-				From(_, _, _) => 1
-				Alias(_) => 2
-				Between(_, _) => 3
-				DoubleWay(_, _) => 4
-			}
-		},
-	)
-	value.fold_until(
-		Err(NotFound),
-		|_, instr| {
-			match instr {
-				At(x, y) => Break(Ok((x, y)))
-
-				From(loc, x, y) => {
-					match find_location(instructions, loc, visited.append(target)).map_ok(|(dx, dy)| (x + dx, y + dy)) {
-						Ok(v) => Break(Ok(v))
-						Err(NotFound) => Continue(Err(NotFound))
-					}
-				}
-
-				Between(loc1, loc2) => {
-					m1 = find_location(instructions, loc1, visited.append(target))
-					m2 = find_location(instructions, loc2, visited.append(target))
-					match (m1, m2) {
-						(Ok((x1, y1)), Ok((x2, y2))) => Break(Ok((betw(x1, x2), betw(y1, y2))))
-						_ => Continue(Err(NotFound))
-					}
-				}
-
-				DoubleWay(loc1, loc2) => {
-					m1 = find_location(instructions, loc1, visited.append(target))
-					m2 = find_location(instructions, loc2, visited.append(target))
-					match (m1, m2) {
-						(Ok((x1, y1)), Ok((x2, y2))) => Break(Ok((double_way(x1, x2), double_way(y1, y2))))
-						_ => Continue(Err(NotFound))
-					}
-				}
-
-				Alias(loc) => {
-					match find_location(instructions, loc, visited.append(target)) {
-						Ok(v) => Break(Ok(v))
-						Err(NotFound) => Continue(Err(NotFound))
-					}
-				}
-			}
-		},
-	)
-}
-
-betw : I64, I64 -> I64
-betw = |a, b| {
-	d = I64.abs_diff(a, b).to_i64_try() ?? crash "Out of range (integer overflow)"
-	if a > b {
-		d // 2 + b
-	} else {
-		d // 2 + a
-	}
-}
-
-expect betw(3, 5) == 4
-expect betw(5, 3) == 4
-expect betw(500, 0) == 250
-
-double_way : I64, I64 -> I64
-double_way = |a, b| {
-	d = I64.abs_diff(a, b).to_i64_try() ?? crash "Out of range (integer overflow)"
-	if a > b {
-		b - d
-	} else {
-		b + d
-	}
-}
-
-expect double_way(3, 5) == 7
-expect double_way(5, 3) == 1
-expect double_way(500, 400) == 300
 
 solve_part_2 : Str -> Str
 solve_part_2 = |input| {
 	instructions = parse(input)
-	instructions_with_aliases = find_aliases(instructions).fold(
-		instructions,
-		|state, aliases| {
-			match aliases {
-				[first, second] => {
-					state.update(
-						first,
-						|pv| {
-							match pv {
-								Err(Missing) => Ok([Alias(second)])
-								Ok(v) => Ok(v.append(Alias(second)))
-							}
-						},
-					).update(
-						second,
-						|pv| {
-							match pv {
-								Err(Missing) => Ok([Alias(first)])
-								Ok(v) => Ok(v.append(Alias(first)))
-							}
-						},
-					)
-				}
-				_ => crash "More than two aliases at once"
-			}
-		},
-	)
 	target = "X"
-	(x, y) = find_location(instructions_with_aliases, target, []) ?? crash "No X found"
-	"${x.to_str()},${y.to_str()}"
-}
-
-find_aliases : Dict(Location, List(Instruction)) -> List(List(Location))
-find_aliases = |instructions| {
-	instructions.fold(
-		Dict.empty(),
-		|state, k, v| {
-			v.fold(
-				state,
-				|inner_state, i| {
-					match i {
-						Between(a, b) => {
-							sss = [a, b].sort_by(
-								|y| {
-									y.to_utf8().map(|ggg| U8.to_u64(ggg)).sum()
-								},
-							)
-							foo = Str.join_with(sss, "")
-							inner_state.update(
-								foo,
-								|pv| {
-									match pv {
-										Err(Missing) => Ok([k])
-										Ok(j) => Ok(j.append(k))
-									}
-								},
-							)
-						}
-						_ => inner_state
-					}
-				},
-			)
-		},
-	).drop_if(
-		|(_k, v)| {
-			v.len() < 2
-		},
-	).values()
+	x = find(instructions.0, target)
+	y = find(instructions.1, target)
+	"${x.to_str().drop_suffix(".0")},${y.to_str().drop_suffix(".0")}"
 }
 
 Location : Str
 
-Instruction : [At(I64, I64), From(Location, I64, I64), Between(Location, Location), DoubleWay(Location, Location), Alias(Location)]
+Equation : { el : Dict(Location, Dec), sum : Dec }
 
-parse : Str -> Dict(Location, List(Instruction))
+parse : Str -> (List(Equation), List(Equation))
 parse = |input| {
-	list = input.trim().split_on("\n").map(|line| parse_line(line))
-	list.fold(
-		Dict.empty(),
-		|state, value| {
-			value.fold(
-				state,
-				|inner_state, (loc, instr)| {
-					inner_state.update(
-						loc,
-						|possible_value| {
-							match possible_value {
-								Err(Missing) => Ok([instr])
-								Ok(v) => Ok(v.append(instr))
-							}
-						},
-					)
-				},
-			)
+	input.trim().split_on("\n").fold(
+		([], []),
+		|state, line| {
+			parse_line(state, line)
 		},
 	)
 }
 
-parse_line : Str -> List((Location, Instruction))
-parse_line = |line| {
+parse_line : (List(Equation), List(Equation)), Str -> (List(Equation), List(Equation))
+parse_line = |(equ_x, equ_y), line| {
 	match line {
 		"${loc} is at ${a},${b}" => {
-			x = I64.from_str(a) ?? crash "Bad line at x"
-			y = I64.from_str(b) ?? crash "Bad line at y"
-			[(loc, At(x, y))]
+			x = Dec.from_str(a) ?? crash "Bad line at x"
+			y = Dec.from_str(b) ?? crash "Bad line at y"
+			el = Dict.single(loc, 1)
+			(
+				equ_x.append({ el: el, sum: x }),
+				equ_y.append({ el: el, sum: y }),
+			)
 		}
 
-		"${loc} is between ${a} and ${b}" => {
-			[(loc, Between(a, b)), (a, DoubleWay(b, loc)), (b, DoubleWay(a, loc))]
+		"${a} is between ${b} and ${c}" => {
+			el = Dict.from_list([(a, -2), (b, 1), (c, 1)])
+			(
+				equ_x.append({ el: el, sum: 0 }),
+				equ_y.append({ el: el, sum: 0 }),
+			)
 		}
 
 		"${loc} is ${a},${b} from ${ref}" => {
-			x = I64.from_str(a) ?? crash "Bad line at x"
-			y = I64.from_str(b) ?? crash "Bad line at y"
-			[(loc, From(ref, x, y)), (ref, From(loc, -1 * x, -1 * y))]
+			x = Dec.from_str(a) ?? crash "Bad line at x"
+			y = Dec.from_str(b) ?? crash "Bad line at y"
+			el = Dict.from_list([(loc, 1), (ref, -1)])
+			(
+				equ_x.append({ el: el, sum: x }),
+				equ_y.append({ el: el, sum: y }),
+			)
 		}
 
 		_ => crash "Bad line at all"
 	}
+}
+
+find : List(Equation), Location -> Dec
+find = |equs, target| {
+	(next, m) = equs.fold_until(
+		([], Err(NotFound)),
+		|(state, _), equ| {
+			if (equ.el.is_empty()) crash "Empty equation"
+			if equ.el.len() == 1 {
+				match equ.el.get(target) {
+					Ok(f) => Break(([], Ok(equ.sum / f)))
+					Err(KeyNotFound) => Continue((state.append(equ), Err(NotFound)))
+				}
+			} else {
+				match equs.find_first(
+					|e| {
+						e != equ and e.el.keys().all(|i| equ.el.keys().contains(i))
+					},
+				) {
+					Ok(e) => {
+						dbg (equ, e)
+						new_equ = get_new_equ(equ, e)
+						Continue((state.append(new_equ), Err(NotFound)))
+					}
+					Err(NotFound) => Continue((state.append(equ), Err(NotFound)))
+				}
+			}
+		},
+
+	)
+	_ = match m {
+		Ok(r) => return r
+		Err(NotFound) => 0
+	}
+	find(next, target)
+}
+
+get_new_equ : Equation, Equation -> Equation
+get_new_equ = |equ1, equ2| {
+	param = equ2.el.keys().first() ?? crash "Impossible"
+	fac1 = equ1.el.get(param) ?? crash "Impossible"
+	fac2 = equ2.el.get(param) ?? crash "Impossible"
+	fac = -fac1 / fac2
+	new_el = equ1.el.fold(
+		Dict.empty(),
+		|state, l, e1| {
+			e2 = equ2.el.get(l) ?? 0
+			result = e1 + e2 * fac
+			if (result != 0) return state.insert(l, result)
+			state
+		},
+	)
+	{ el: new_el, sum: equ1.sum + equ2.sum * fac }
 }
 
 main! = |args| {
