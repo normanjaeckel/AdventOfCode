@@ -23,8 +23,9 @@ solve_part_1 = |input| {
 }
 
 solve_part_2 : Str -> Str
-solve_part_2 = |_input| {
-	""
+solve_part_2 = |input| {
+	regions = parse2(input)
+	regions.map(|region| calc_region(region)).fold(1, |state, value| state * value).to_str()
 }
 
 parse : Str -> List(Graph)
@@ -124,6 +125,135 @@ search_path = |graph, current, visited, steps| {
 	)
 }
 
+parse2 : Str -> List(Region)
+parse2 = |input| {
+	input.trim().split_on("\n\n").map(parse_region)
+}
+
+calc_region : Region -> U64
+calc_region = |region| {
+	(robots, shelters) = region.fold(
+		([], []),
+		|(ros, shels), pos, type| {
+			match type {
+				Robot => (ros.append(pos), shels)
+				Shelter => (ros, shels.append(pos))
+				Path | Crystal => (ros, shels)
+			}
+		},
+	)
+	distance_map = get_distance_map(region, shelters, [], Dict.empty(), 0)
+	greatest_dist = get_greatest_dist(distance_map, robots)
+	calc_region_helper(region, distance_map, Dict.single(greatest_dist, Set.single((0, robots))), Set.empty())
+}
+
+get_distance_map : Region, List(Position), List(Position), Dict(Position, U64), U64 -> Dict(Position, U64)
+get_distance_map = |region, positions, visited, map, dist| {
+	if (positions.len() == 0) return map
+	r = positions.fold(
+		{ positions: [], visited: visited, map: map },
+		|state, pos| {
+			w = walk_one_step(region, [pos]).map(|p| p.first() ?? crash "Impossible")
+			next = w.drop_if(|n| visited.contains(n) or n == pos)
+			{
+				positions: state.positions.concat(next),
+				visited: state.visited.append(pos),
+				map: state.map.insert(pos, dist),
+			}
+		},
+	)
+	get_distance_map(region, r.positions, r.visited, r.map, dist + 1)
+}
+
+insert_to_dict : Dict(k, Set(v)), k, v -> Dict(k, Set(v))
+	where [
+		k.is_eq : k, k -> Bool,
+		k.to_hash : k, Hasher -> Hasher,
+		v.is_eq : v, v -> Bool,
+		v.to_hash : v, Hasher -> Hasher,
+	]
+insert_to_dict = |dict, k, v| {
+	dict.update(
+		k,
+		|pv| {
+			match pv {
+				Ok(set) => Ok(set.insert(v))
+				Err(Missing) => Ok(Set.single(v))
+			}
+		},
+	)
+}
+
+get_greatest_dist : Dict(Position, U64), List(Position) -> U64
+get_greatest_dist = |map, positions| {
+	positions.fold(
+		Err(NotFound),
+		|state, pos| {
+			match state {
+				Err(NotFound) => Ok(map.get(pos) ?? crash "Impossible")
+				Ok(d) => Ok(U64.max(map.get(pos) ?? crash "Impossible", d))
+			}
+		},
+	) ?? crash "Impossible"
+}
+
+calc_region_helper : Region, Dict(Position, U64), Dict(U64, Set((U64, List(Position)))), Set(List(Position)) -> U64
+calc_region_helper = |region, map, open, visited| {
+	n = open.keys().min() ?? crash "Impossible"
+	best = open.get(n) ?? crash "Impossible"
+	r = best.fold_until(
+		{ open: open.remove(n), visited: visited, result: 0 },
+		|state, (count, robots)| {
+			if get_greatest_dist(map, robots) == 0 {
+				return Break({ ..state, result: count })
+			}
+			if (state.visited.contains(robots)) return Continue(state)
+			new_visited = state.visited.insert(robots)
+			walked = walk_one_step(region, robots).drop_if(|rs| new_visited.contains(rs))
+			Continue(
+				walked.fold(
+					{ ..state, visited: new_visited },
+					|inner_state, moved_robots| {
+						new_dist = get_greatest_dist(map, moved_robots)
+						{
+							..inner_state,
+							open: insert_to_dict(inner_state.open, new_dist + count + 1, (count + 1, moved_robots)),
+						}
+					},
+				),
+			)
+		},
+	)
+	if (r.result != 0) return r.result
+	calc_region_helper(region, map, r.open, r.visited)
+}
+
+walk_one_step : Region, List(Position) -> List(List(Position))
+walk_one_step = |region, robots| {
+	[Up, Right, Down, Left].fold(
+		[],
+		|state, dir| {
+			robots.fold(
+				[],
+				|inner_state, (x, y)| {
+					new_pos =
+						match dir {
+							Up => (x, y - 1)
+							Right => (x + 1, y)
+							Down => (x, y + 1)
+							Left => (x - 1, y)
+						}
+					match region.get(new_pos) ?? Crystal {
+						Robot | Path | Shelter => inner_state.append(new_pos)
+						Crystal => inner_state.append((x, y))
+					}
+				},
+			)
+				|> state.append()
+		},
+	)
+}
+
 main! = |args| {
 	puzzle = if args.contains("__never_ever__") {
 		""
@@ -169,8 +299,32 @@ expect {
 
 expect {
 	example_input =
+		\\###################
+		\\#@#...#@....#@....#
+		\\#.#.#.#.###.#.#####
+		\\#...#.#.#.#.#.#...#
+		\\#.#####.#.#.#.#.#.#
+		\\#....S#...#S#...#S#
+		\\###################
 		\\
-	expected = ""
+		\\#########################
+		\\#@..#.#@....#@..#.#@....#
+		\\#.###.#.#####.#.#.#####.#
+		\\#.....#.#...#.#.#.#.#...#
+		\\#####.#.#.###.###.#.#.###
+		\\#....S#....S#....S#....S#
+		\\#########################
+		\\
+		\\#########################
+		\\#@..#...#@....#.#@......#
+		\\#.#.#.#.#.#####.#.#.#####
+		\\#.#...#.#.#.....#.#.....#
+		\\#.#######.#.###.#.#####.#
+		\\#...#...#.#...#.#.#...#.#
+		\\#.#.#.###.###.#.#.###.#.#
+		\\#.#....S#.....#S#...#..S#
+		\\#########################
+	expected = (21.U64 * 16 * 34).to_str()
 	got = solve_part_2(example_input)
 	got == expected
 }
