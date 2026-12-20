@@ -7,8 +7,9 @@ solve_part_1 = |input| {
 }
 
 solve_part_2 : Str -> Str
-solve_part_2 = |_input| {
-	""
+solve_part_2 = |input| {
+	statements = parse(input)
+	calc_reverse(statements.rev(), [2026]).len().to_str()
 }
 
 Statement : { left : Operand, operator : ArithmeticOperator, right : Operand, condition : [None, Condition(Condition)] }
@@ -97,6 +98,51 @@ calc_stmt = |stmt, acc| {
 	}
 }
 
+calc_reverse : List(Statement), List(I64) -> List(I64)
+calc_reverse = |statements, values| {
+	match statements {
+		[statement, .. as rest] => {
+			calc_reverse(rest, calc_reverse_stmt(statement, values))
+		}
+		[] => values
+	}
+}
+
+calc_reverse_stmt : Statement, List(I64) -> List(I64)
+calc_reverse_stmt = |stmt, values| {
+	values.fold(
+		[],
+		|state, val| {
+			new_val = match (stmt.left, stmt.right) {
+				(Acc, Const(v)) => match stmt.operator {
+					Plus => val - v
+					Minus => v + val
+				}
+				(Const(v), Acc) => match stmt.operator {
+					Plus => val - v
+					Minus => v - val
+				}
+				_ => crash "Bad statement"
+			}
+			match stmt.condition {
+				None => state.append(new_val)
+				Condition(cond) => {
+					match cond.operator {
+						LT => {
+							new_state = if (new_val < cond.value) state.append(new_val) else state
+							if (val >= cond.value) new_state.append(val) else new_state
+						}
+						GT => {
+							new_state = if (new_val > cond.value) state.append(new_val) else state
+							if (val <= cond.value) new_state.append(val) else new_state
+						}
+					}
+				}
+			}
+		},
+	)
+}
+
 main! = |args| {
 	puzzle = if args.contains("__never_ever__") {
 		""
@@ -129,8 +175,19 @@ expect {
 
 expect {
 	example_input =
-		\\
-	expected = ""
+		\\acc = acc + 48 if acc < 460
+		\\acc = 1538 - acc
+		\\acc = 2109 - acc if acc > 1055
+		\\acc = acc + 513
+		\\acc = acc + -8 if acc > 1554
+		\\acc = 3937 - acc
+		\\acc = 4773 - acc if acc > 2385
+		\\acc = acc + 1 if acc > 2380
+		\\acc = 4765 - acc if acc < 2382
+		\\acc = acc + -1 if acc < 2384
+		\\acc = 4769 - acc if acc < 2385
+		\\acc = acc + -359
+	expected = "40"
 	got = solve_part_2(example_input)
 	got == expected
 }
