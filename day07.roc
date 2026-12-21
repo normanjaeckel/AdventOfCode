@@ -20,7 +20,7 @@ solve_part_2 = |input| {
 
 Location : Str
 
-Equation : { el : Dict(Location, Dec), sum : Dec }
+Equation : { elems : Dict(Location, Dec), sum : Dec }
 
 parse : Str -> (List(Equation), List(Equation))
 parse = |input| {
@@ -40,16 +40,16 @@ parse_line = |(equ_x, equ_y), line| {
 			y = Dec.from_str(b) ?? crash "Bad line at y"
 			el = Dict.single(loc, 1)
 			(
-				equ_x.append({ el: el, sum: x }),
-				equ_y.append({ el: el, sum: y }),
+				equ_x.append({ elems: el, sum: x }),
+				equ_y.append({ elems: el, sum: y }),
 			)
 		}
 
 		"${a} is between ${b} and ${c}" => {
 			el = Dict.from_list([(a, -2), (b, 1), (c, 1)])
 			(
-				equ_x.append({ el: el, sum: 0 }),
-				equ_y.append({ el: el, sum: 0 }),
+				equ_x.append({ elems: el, sum: 0 }),
+				equ_y.append({ elems: el, sum: 0 }),
 			)
 		}
 
@@ -58,8 +58,8 @@ parse_line = |(equ_x, equ_y), line| {
 			y = Dec.from_str(b) ?? crash "Bad line at y"
 			el = Dict.from_list([(loc, 1), (ref, -1)])
 			(
-				equ_x.append({ el: el, sum: x }),
-				equ_y.append({ el: el, sum: y }),
+				equ_x.append({ elems: el, sum: x }),
+				equ_y.append({ elems: el, sum: y }),
 			)
 		}
 
@@ -69,55 +69,54 @@ parse_line = |(equ_x, equ_y), line| {
 
 find : List(Equation), Location -> Dec
 find = |equs, target| {
-	(next, m) = equs.fold_until(
-		([], Err(NotFound)),
-		|(state, _), equ| {
-			if (equ.el.is_empty()) crash "Empty equation"
-			if equ.el.len() == 1 {
-				match equ.el.get(target) {
-					Ok(f) => Break(([], Ok(equ.sum / f)))
-					Err(KeyNotFound) => Continue((state.append(equ), Err(NotFound)))
-				}
-			} else {
-				match equs.find_first(
-					|e| {
-						e != equ and e.el.keys().all(|i| equ.el.keys().contains(i))
-					},
-				) {
-					Ok(e) => {
-						dbg (equ, e)
-						new_equ = get_new_equ(equ, e)
-						Continue((state.append(new_equ), Err(NotFound)))
-					}
-					Err(NotFound) => Continue((state.append(equ), Err(NotFound)))
+	_ = match equs.find_first(
+		|e| {
+			if (e.elems.len() != 1) return False
+			e.elems.get(target).is_ok()
+		},
+	) {
+		Ok(e) => return e.sum / (e.elems.get(target) ?? crash "Impossible")
+		Err(NotFound) => {}
+	}
+	index = equs.find_first_index(|e| !e.elems.contains(target)) ?? crash "Target not found in equations"
+	new_equs = reduce_equations(equs.drop_at(index), equs.get(index) ?? crash "Impossible")
+	find(new_equs, target)
+}
+
+expect {
+	e = [{ elems: Dict.from_list([("FOO", 7), ("BAR", 2)]), sum: 42 }, { elems: Dict.from_list([("BAR", 1)]), sum: -14 }]
+	got = find(e, "FOO")
+	got == 10
+}
+
+reduce_equations : List(Equation), Equation -> List(Equation)
+reduce_equations = |equs, e| {
+	(e_first_name, e_first_val) = e.elems.to_list().first() ?? crash "Equation without elements"
+	equs.fold(
+		[],
+		|state, current| {
+			match current.elems.get(e_first_name) {
+				Err(KeyNotFound) => state.append(current)
+				Ok(cur_val) => {
+					elim_factor = -1 * cur_val / e_first_val
+					s1 = Set.from_list(current.elems.keys())
+					s2 = Set.from_list(e.elems.keys())
+					new_elems = s1.union(s2).fold(
+						Dict.empty(),
+						|new_elems_state, name| {
+							c_v = current.elems.get(name) ?? 0
+							e_v = e.elems.get(name) ?? 0
+							new_v = e_v * elim_factor + c_v
+							if (new_v == 0) return new_elems_state
+							new_elems_state.insert(name, new_v)
+						},
+					)
+					new_sum = e.sum * elim_factor + current.sum
+					state.append({ elems: new_elems, sum: new_sum })
 				}
 			}
 		},
-
 	)
-	_ = match m {
-		Ok(r) => return r
-		Err(NotFound) => 0
-	}
-	find(next, target)
-}
-
-get_new_equ : Equation, Equation -> Equation
-get_new_equ = |equ1, equ2| {
-	param = equ2.el.keys().first() ?? crash "Impossible"
-	fac1 = equ1.el.get(param) ?? crash "Impossible"
-	fac2 = equ2.el.get(param) ?? crash "Impossible"
-	fac = -fac1 / fac2
-	new_el = equ1.el.fold(
-		Dict.empty(),
-		|state, l, e1| {
-			e2 = equ2.el.get(l) ?? 0
-			result = e1 + e2 * fac
-			if (result != 0) return state.insert(l, result)
-			state
-		},
-	)
-	{ el: new_el, sum: equ1.sum + equ2.sum * fac }
 }
 
 main! = |args| {
