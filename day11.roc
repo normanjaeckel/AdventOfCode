@@ -9,7 +9,8 @@ solve_part_1 = |input| {
 solve_part_2 : Str -> Str
 solve_part_2 = |input| {
 	statements = parse(input)
-	calc_reverse(statements.rev(), [2026]).len().to_str()
+	ranges = calc_reverse(statements.rev(), [{ start: 2026, add_to_end: 0 }])
+	ranges.map(|range| range.add_to_end + 1).sum().to_str()
 }
 
 Statement : { left : Operand, operator : ArithmeticOperator, right : Operand, condition : [None, Condition(Condition)] }
@@ -98,49 +99,103 @@ calc_stmt = |stmt, acc| {
 	}
 }
 
-calc_reverse : List(Statement), List(I64) -> List(I64)
-calc_reverse = |statements, values| {
+ValueRange : { start : I64, add_to_end : I64 }
+
+calc_reverse : List(Statement), List(ValueRange) -> List(ValueRange)
+calc_reverse = |statements, ranges| {
 	match statements {
 		[statement, .. as rest] => {
-			calc_reverse(rest, calc_reverse_stmt(statement, values))
+			new_ranges = calc_reverse_stmt(statement, ranges)
+			calc_reverse(rest, new_ranges)
 		}
-		[] => values
+		[] => ranges
 	}
 }
 
-calc_reverse_stmt : Statement, List(I64) -> List(I64)
-calc_reverse_stmt = |stmt, values| {
-	values.fold(
+calc_reverse_stmt : Statement, List(ValueRange) -> List(ValueRange)
+calc_reverse_stmt = |stmt, ranges| {
+	ranges.fold(
 		[],
-		|state, val| {
-			new_val = match (stmt.left, stmt.right) {
-				(Acc, Const(v)) => match stmt.operator {
-					Plus => val - v
-					Minus => v + val
-				}
-				(Const(v), Acc) => match stmt.operator {
-					Plus => val - v
-					Minus => v - val
-				}
-				_ => crash "Bad statement"
-			}
+		|state, range| {
 			match stmt.condition {
-				None => state.append(new_val)
+				None => state.append(calc_range(stmt, range))
+
 				Condition(cond) => {
-					match cond.operator {
+					# Check if we have to add the current range (or a part of it)
+					new_state = match cond.operator {
 						LT => {
-							new_state = if (new_val < cond.value) state.append(new_val) else state
-							if (val >= cond.value) new_state.append(val) else new_state
+							if (range.start >= cond.value) state.append(range)
+							else if (range.start + range.add_to_end < cond.value) state
+							else state.append({ start: cond.value, add_to_end: range.start + range.add_to_end - cond.value })
 						}
 						GT => {
-							new_state = if (new_val > cond.value) state.append(new_val) else state
-							if (val <= cond.value) new_state.append(val) else new_state
+							if (range.start + range.add_to_end <= cond.value) state.append(range)
+							else if (range.start > cond.value) state
+							else state.append({ start: range.start, add_to_end: cond.value - range.start })
+						}
+					}
+					new_range = calc_range(stmt, range)
+					# Check the new range and add it or part of it (or not)
+					match cond.operator {
+						LT => {
+							if (new_range.start + new_range.add_to_end < cond.value) new_state.append(new_range)
+							else if (new_range.start >= cond.value) new_state
+							else new_state.append({ start: new_range.start, add_to_end: cond.value - new_range.start - 1 })
+						}
+						GT => {
+							if (new_range.start > cond.value) new_state.append(new_range)
+							else if (new_range.start + new_range.add_to_end <= cond.value) new_state
+							else new_state.append({ start: cond.value + 1, add_to_end: new_range.start + new_range.add_to_end - cond.value - 1 })
 						}
 					}
 				}
 			}
 		},
 	)
+		|> sort_and_merge
+}
+
+calc_range : Statement, ValueRange -> ValueRange
+calc_range = |stmt, range| {
+	match (stmt.left, stmt.right) {
+		(Acc, Const(v)) => match stmt.operator {
+			Plus => { ..range, start: range.start - v }
+			Minus => { ..range, start: v + range.start }
+		}
+		(Const(v), Acc) => match stmt.operator {
+			Plus => { ..range, start: range.start - v }
+			Minus => { ..range, start: v - (range.start + range.add_to_end) }
+		}
+		_ => crash "Bad statement"
+	}
+}
+
+sort_and_merge : List(ValueRange) -> List(ValueRange)
+sort_and_merge = |ranges| {
+	match ranges.sort_by(|r| r.start) {
+		[] => []
+		[one, .. as rest] => {
+			result = rest.fold(
+				([], one),
+				|(done, current), range| {
+					match merge_single_ranges(current, range) {
+						Ok(new) => (done, new)
+						Err(NoMerge) => (done.append(current), range)
+					}
+				},
+			)
+			result.0.append(result.1)
+		}
+	}
+}
+
+merge_single_ranges : ValueRange, ValueRange -> Try(ValueRange, [NoMerge])
+merge_single_ranges = |a, b| {
+	a_end = a.start + a.add_to_end
+	b_end = b.start + b.add_to_end
+	if (a_end + 1 >= b.start and a.start <= b.start) return Ok({ start: a.start, add_to_end: I64.max(a_end, b_end) - a.start })
+	if (b_end + 1 >= a.start and b.start <= a.start) return Ok({ start: b.start, add_to_end: I64.max(a_end, b_end) - b.start })
+	Err(NoMerge)
 }
 
 main! = |args| {
